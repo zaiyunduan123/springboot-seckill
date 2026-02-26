@@ -20,7 +20,7 @@ public class GoodsService {
     private static final int DEFAULT_MAX_RETRIES = 5;
 
     @Autowired
-    GoodsMapper goodsMapper;
+    private GoodsMapper goodsMapper;
 
     /**
      * 查询商品列表

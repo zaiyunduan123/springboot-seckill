@@ -6,7 +6,6 @@ import com.jesper.seckill.redis.GoodsKey;
 import com.jesper.seckill.redis.RedisService;
 import com.jesper.seckill.result.Result;
 import com.jesper.seckill.service.GoodsService;
-import com.jesper.seckill.service.UserService;
 import com.jesper.seckill.vo.GoodsDetailVo;
 import com.jesper.seckill.vo.GoodsVo;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,9 +14,8 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
-import org.thymeleaf.spring4.context.SpringWebContext;
-import org.springframework.context.ApplicationContext;
-import org.thymeleaf.spring4.view.ThymeleafViewResolver;
+import org.thymeleaf.context.WebContext;
+import org.thymeleaf.spring5.view.ThymeleafViewResolver;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
@@ -31,16 +29,10 @@ import java.util.List;
 public class GoodsController {
 
     @Autowired
-    UserService userService;
-
-    @Autowired
     RedisService redisService;
 
     @Autowired
     GoodsService goodsService;
-
-    @Autowired
-    ApplicationContext applicationContext;
 
     @Autowired
     ThymeleafViewResolver thymeleafViewResolver;
@@ -64,8 +56,8 @@ public class GoodsController {
         model.addAttribute("goodsList", goodsList);
 
         //手动渲染
-        SpringWebContext ctx = new SpringWebContext(request, response,
-                request.getServletContext(), request.getLocale(), model.asMap(), applicationContext);
+        WebContext ctx = new WebContext(request, response,
+                request.getServletContext(), request.getLocale(), model.asMap());
         html = thymeleafViewResolver.getTemplateEngine().process("goods_list", ctx);
 
         if (!StringUtils.isEmpty(html)) {
@@ -81,7 +73,8 @@ public class GoodsController {
      */
     @RequestMapping(value = "/to_detail2/{goodsId}", produces = "text/html")
     @ResponseBody
-    public String detail2(HttpServletRequest request, HttpServletResponse response, Model model, User user, @PathVariable("goodsId") long goodsId) {
+    public String detail2(HttpServletRequest request, HttpServletResponse response, Model model, User user,
+                          @PathVariable("goodsId") long goodsId) {
         model.addAttribute("user", user);
 
         //取缓存
@@ -115,8 +108,8 @@ public class GoodsController {
         model.addAttribute("remainSeconds", remainSeconds);
 
         //手动渲染
-        SpringWebContext ctx = new SpringWebContext(request, response,
-                request.getServletContext(), request.getLocale(), model.asMap(), applicationContext);
+        WebContext ctx = new WebContext(request, response,
+                request.getServletContext(), request.getLocale(), model.asMap());
         html = thymeleafViewResolver.getTemplateEngine().process("goods_detail", ctx);
         if (!StringUtils.isEmpty(html)) {
             redisService.set(GoodsKey.getGoodsDetail, "" + goodsId, html);
@@ -129,7 +122,8 @@ public class GoodsController {
      */
     @RequestMapping(value = "/detail/{goodsId}")
     @ResponseBody
-    public Result<GoodsDetailVo> detail(HttpServletRequest request, HttpServletResponse response, Model model, User user, @PathVariable("goodsId") long goodsId) {
+    public Result<GoodsDetailVo> detail(HttpServletRequest request, HttpServletResponse response, Model model,
+                                        User user, @PathVariable("goodsId") long goodsId) {
 
         //根据id查询商品详情
         GoodsVo goods = goodsService.getGoodsVoByGoodsId(goodsId);
