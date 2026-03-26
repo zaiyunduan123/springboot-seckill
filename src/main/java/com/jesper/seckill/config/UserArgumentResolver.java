@@ -1,6 +1,6 @@
 package com.jesper.seckill.config;
 
-import com.alibaba.druid.util.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import com.jesper.seckill.bean.User;
 import com.jesper.seckill.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;

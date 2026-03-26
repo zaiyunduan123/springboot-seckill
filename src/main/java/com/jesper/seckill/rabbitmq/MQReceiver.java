@@ -11,16 +11,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 /**
  * Created by jiangyunxiong on 2018/5/29.
  */
 @Service
+@ConditionalOnProperty(name = "spring.rabbitmq.listener.simple.auto-startup", havingValue = "true", matchIfMissing = false)
 public class MQReceiver {
 
     private static Logger log = LoggerFactory.getLogger(MQReceiver.class);
-
 
     @Autowired
     RedisService redisService;
@@ -34,22 +35,22 @@ public class MQReceiver {
     @Autowired
     SeckillService seckillService;
 
-    @RabbitListener(queues=MQConfig.QUEUE)
-    public void receive(String message){
-        log.info("receive message:"+message);
+    @RabbitListener(queues = MQConfig.QUEUE)
+    public void receive(String message) {
+        log.info("receive message:" + message);
         SeckillMessage m = RedisService.stringToBean(message, SeckillMessage.class);
         User user = m.getUser();
         long goodsId = m.getGoodsId();
 
         GoodsVo goodsVo = goodsService.getGoodsVoByGoodsId(goodsId);
         int stock = goodsVo.getStockCount();
-        if(stock <= 0){
+        if (stock <= 0) {
             return;
         }
 
         //判断重复秒杀
         SeckillOrder order = orderService.getOrderByUserIdGoodsId(user.getId(), goodsId);
-        if(order != null) {
+        if (order != null) {
             return;
         }
 

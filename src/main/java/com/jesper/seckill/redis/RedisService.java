@@ -1,12 +1,13 @@
 package com.jesper.seckill.redis;
 
 import com.alibaba.fastjson.JSON;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Bean;
 import org.springframework.stereotype.Service;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
-import redis.clients.jedis.JedisPoolConfig;
+import redis.clients.jedis.exceptions.JedisConnectionException;
 
 /**
  * redis服务
@@ -14,31 +15,42 @@ import redis.clients.jedis.JedisPoolConfig;
 @Service
 public class RedisService {
 
+    private static Logger log = LoggerFactory.getLogger(RedisService.class);
+
     @Autowired
     JedisPool jedisPool;
+
+    private volatile boolean redisAvailable = true;
 
     /**
      * 从redis连接池获取redis实例
      */
     public <T> T get(KeyPrefix prefix, String key, Class<T> clazz) {
+        if (!redisAvailable) {
+            return null;
+        }
         Jedis jedis = null;
         try {
             jedis = jedisPool.getResource();
-            //对key增加前缀，即可用于分类，也避免key重复
             String realKey = prefix.getPrefix() + key;
             String str = jedis.get(realKey);
-            T t = stringToBean(str, clazz);
-            return t;
+            return stringToBean(str, clazz);
+        } catch (JedisConnectionException e) {
+            redisAvailable = false;
+            log.error("Redis connection failed, get operation", e);
+            return null;
         } finally {
             returnToPool(jedis);
         }
-
     }
 
     /**
      * 存储对象
      */
     public <T> Boolean set(KeyPrefix prefix, String key, T value) {
+        if (!redisAvailable) {
+            return false;
+        }
         Jedis jedis = null;
         try {
             jedis = jedisPool.getResource();
@@ -47,31 +59,39 @@ public class RedisService {
                 return false;
             }
             String realKey = prefix.getPrefix() + key;
-            int seconds = prefix.expireSeconds();//获取过期时间
+            int seconds = prefix.expireSeconds();
             if (seconds <= 0) {
                 jedis.set(realKey, str);
             } else {
                 jedis.setex(realKey, seconds, str);
             }
-
             return true;
+        } catch (JedisConnectionException e) {
+            redisAvailable = false;
+            log.error("Redis connection failed, set operation", e);
+            return false;
         } finally {
             returnToPool(jedis);
         }
-
     }
 
     /**
      * 删除
      */
     public boolean delete(KeyPrefix prefix, String key) {
+        if (!redisAvailable) {
+            return false;
+        }
         Jedis jedis = null;
         try {
             jedis = jedisPool.getResource();
-            //生成真正的key
             String realKey = prefix.getPrefix() + key;
             long ret = jedis.del(realKey);
             return ret > 0;
+        } catch (JedisConnectionException e) {
+            redisAvailable = false;
+            log.error("Redis connection failed, delete operation", e);
+            return false;
         } finally {
             returnToPool(jedis);
         }
@@ -80,13 +100,19 @@ public class RedisService {
     /**
      * 判断key是否存在
      */
-    public <T> boolean exists(KeyPrefix prefix, String key) {
+    public boolean exists(KeyPrefix prefix, String key) {
+        if (!redisAvailable) {
+            return false;
+        }
         Jedis jedis = null;
         try {
             jedis = jedisPool.getResource();
-            //生成真正的key
             String realKey = prefix.getPrefix() + key;
             return jedis.exists(realKey);
+        } catch (JedisConnectionException e) {
+            redisAvailable = false;
+            log.error("Redis connection failed, exists operation", e);
+            return false;
         } finally {
             returnToPool(jedis);
         }
@@ -94,15 +120,20 @@ public class RedisService {
 
     /**
      * 增加值
-     * Redis Incr 命令将 key 中储存的数字值增一。    如果 key 不存在，那么 key 的值会先被初始化为 0 ，然后再执行 INCR 操作
      */
-    public <T> Long incr(KeyPrefix prefix, String key) {
+    public Long incr(KeyPrefix prefix, String key) {
+        if (!redisAvailable) {
+            return null;
+        }
         Jedis jedis = null;
         try {
             jedis = jedisPool.getResource();
-            //生成真正的key
             String realKey = prefix.getPrefix() + key;
             return jedis.incr(realKey);
+        } catch (JedisConnectionException e) {
+            redisAvailable = false;
+            log.error("Redis connection failed, incr operation", e);
+            return null;
         } finally {
             returnToPool(jedis);
         }
@@ -111,18 +142,23 @@ public class RedisService {
     /**
      * 减少值
      */
-    public <T> Long decr(KeyPrefix prefix, String key) {
+    public Long decr(KeyPrefix prefix, String key) {
+        if (!redisAvailable) {
+            return null;
+        }
         Jedis jedis = null;
         try {
             jedis = jedisPool.getResource();
-            //生成真正的key
             String realKey = prefix.getPrefix() + key;
             return jedis.decr(realKey);
+        } catch (JedisConnectionException e) {
+            redisAvailable = false;
+            log.error("Redis connection failed, decr operation", e);
+            return null;
         } finally {
             returnToPool(jedis);
         }
     }
-
 
     public static <T> String beanToString(T value) {
         if (value == null) {
@@ -138,9 +174,9 @@ public class RedisService {
         } else {
             return JSON.toJSONString(value);
         }
-
     }
 
+    @SuppressWarnings("unchecked")
     public static <T> T stringToBean(String str, Class<T> clazz) {
         if (str == null || str.length() <= 0 || clazz == null) {
             return null;
@@ -158,8 +194,11 @@ public class RedisService {
 
     private void returnToPool(Jedis jedis) {
         if (jedis != null) {
-            jedis.close();//不是关闭，只是返回连接池
+            try {
+                jedis.close();
+            } catch (Exception e) {
+                log.error("Error returning Jedis to pool", e);
+            }
         }
     }
-
 }
